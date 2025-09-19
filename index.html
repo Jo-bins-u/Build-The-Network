@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Build The Network Game</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      text-align: center;
+      background: #121212;
+      margin: 0;
+      padding: 0;
+      color: #eee;
+    }
+    h1 {
+      margin: 20px 0;
+      color: #f5f5f5;
+    }
+    .controls {
+      margin: 15px;
+    }
+    input, button {
+      padding: 6px 12px;
+      border: none;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+    input {
+      width: 50px;
+      text-align: center;
+    }
+    button {
+      background: #1e88e5;
+      color: white;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    button:hover {
+      background: #1565c0;
+    }
+    svg {
+      margin: 10px auto;
+      display: block;
+      border: 2px solid #444;
+      background: #1e1e1e;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+    }
+    .log {
+      margin-top: 20px;
+      padding: 10px;
+      max-width: 600px;
+      margin-left: auto;
+      margin-right: auto;
+      text-align: left;
+      border: 1px solid #444;
+      background: #222;
+      border-radius: 8px;
+      font-size: 14px;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .scoreboard {
+      margin: 20px auto;
+      max-width: 400px;
+      border: 1px solid #444;
+      border-radius: 8px;
+      background: #222;
+    }
+    .scoreboard table {
+      width: 100%;
+      border-collapse: collapse;
+      color: #eee;
+    }
+    .scoreboard th, .scoreboard td {
+      padding: 8px;
+      text-align: center;
+      border-bottom: 1px solid #333;
+    }
+
+    /* Description box */
+    .description {
+      max-width: 650px;
+      margin: 20px auto;
+      padding: 15px;
+      background: #1e1e1e;
+      border: 1px solid #444;
+      border-radius: 8px;
+      text-align: left;
+      color: #ddd;
+      font-size: 15px;
+      line-height: 1.6;
+    }
+    .description h2 {
+      color: #ffcc00;
+      margin-bottom: 10px;
+    }
+    .description strong {
+      color: #fff;
+    }
+
+    /* Bright player colors */
+    .player-1 { color: #ff1744; font-weight: bold; }
+    .player-2 { color: #2979ff; font-weight: bold; }
+    .player-3 { color: #00e676; font-weight: bold; }
+    .player-4 { color: #ff9100; font-weight: bold; }
+
+    .player-1-line { stroke: #ff1744 !important; stroke-width: 5; }
+    .player-2-line { stroke: #2979ff !important; stroke-width: 5; }
+    .player-3-line { stroke: #00e676 !important; stroke-width: 5; }
+    .player-4-line { stroke: #ff9100 !important; stroke-width: 5; }
+
+    /* Highlight available edges */
+    .highlight {
+      stroke: gold !important;
+      stroke-width: 6 !important;
+      opacity: 1 !important;
+    }
+
+    /* Cyclic edges → dashed + glow */
+    .cycle-edge {
+      stroke-dasharray: 12;
+      stroke-width: 7 !important;
+      filter: drop-shadow(0 0 6px #fff);
+    }
+
+    line.edge {
+      stroke: #777;
+      stroke-width: 5;
+      opacity: 0.3;
+      cursor: pointer;
+      transition: all 0.25s ease;
+    }
+
+    /* Edge labels (weights) */
+    text.edge-label {
+      cursor: pointer;
+      user-select: none;
+      font-size: 14px;
+      font-weight: bold;
+      fill: #fff;
+      stroke: #000;
+      stroke-width: 2px;
+      paint-order: stroke fill;
+    }
+
+    circle {
+      fill: #3949ab;
+      stroke: #bbb;
+      stroke-width: 2;
+      filter: drop-shadow(0 0 6px rgba(0,0,0,0.5));
+      transition: 0.3s;
+    }
+    circle:hover {
+      r: 22;
+      fill: #5c6bc0;
+    }
+    text.node-label {
+      fill: #fff;
+      font-size: 14px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <h1>🌐 Build The Network</h1>
+
+  <!-- 📖 Game Description -->
+  <div class="description">
+    <h2>📖 Game Description</h2>
+    <p>
+      <strong>Objective:</strong> Connect all nodes by selecting edges while keeping your total score as low as possible.
+    </p>
+    <p>
+      <strong>Gameplay:</strong> Players take turns choosing an edge.  
+      If the edge creates a <em>cycle</em>, it is shown as a 
+      <span style="font-weight: bold; text-decoration: underline;">dashed line</span> 
+      and does not count towards your score.
+    </p>
+    <p>
+      <strong>Scoring:</strong> Each chosen edge adds its weight to your score.  
+      The player with the <u>lowest score</u> at the end of the game wins.
+    </p>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    Players: 
+    <input type="number" id="playerCount" min="2" max="4" value="2" />
+    <button onclick="startGame()">Start Game</button>
+    <button onclick="resetGame()">Reset</button>
+  </div>
+
+  <!-- Game Area -->
+  <svg id="graph" width="600" height="450"></svg>
+
+  <div class="scoreboard" id="scoreboard"></div>
+  <div class="log" id="log"></div>
+
+  <script>
+    const nodes = {
+      A: { x: 100, y: 100 },
+      B: { x: 250, y: 80 },
+      C: { x: 400, y: 120 },
+      D: { x: 150, y: 300 },
+      E: { x: 300, y: 350 },
+      F: { x: 450, y: 250 }
+    };
+
+    const baseEdges = [
+      { u: 'A', v: 'B' },
+      { u: 'A', v: 'C' },
+      { u: 'B', v: 'C' },
+      { u: 'B', v: 'D' },
+      { u: 'C', v: 'D' },
+      { u: 'C', v: 'E' },
+      { u: 'D', v: 'E' },
+      { u: 'D', v: 'F' },
+      { u: 'E', v: 'F' }
+    ];
+
+    let edges = [];
+    let parent = {};
+    let playerCount = 2;
+    let currentPlayer = 1;
+    let scores = {};
+
+    function find(x) {
+      if (parent[x] !== x) parent[x] = find(parent[x]);
+      return parent[x];
+    }
+
+    function union(x, y) {
+      parent[find(x)] = find(y);
+    }
+
+    function startGame() {
+      playerCount = parseInt(document.getElementById('playerCount').value);
+      currentPlayer = 1;
+      scores = {};
+      for (let i = 1; i <= playerCount; i++) scores[i] = 0;
+      parent = {};
+      Object.keys(nodes).forEach(n => (parent[n] = n));
+      edges = baseEdges.map(e => ({ ...e, w: Math.floor(Math.random() * 10) + 1 }));
+      logClear();
+      log(`Game started with ${playerCount} players.`);
+      drawGraph();
+      updateScoreboard();
+      highlightPlayableEdges();
+    }
+
+    function resetGame() {
+      document.getElementById('log').innerHTML = '';
+      document.getElementById('graph').innerHTML = '';
+      document.getElementById('scoreboard').innerHTML = '';
+    }
+
+    function drawGraph() {
+      const svg = document.getElementById('graph');
+      svg.innerHTML = '';
+
+      edges.forEach(edge => {
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', nodes[edge.u].x);
+        line.setAttribute('y1', nodes[edge.u].y);
+        line.setAttribute('x2', nodes[edge.v].x);
+        line.setAttribute('y2', nodes[edge.v].y);
+        line.classList.add('edge');
+        edge.element = line;
+        line.addEventListener('click', () => selectEdge(edge, line));
+        svg.appendChild(line);
+
+        const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        label.setAttribute('x', (nodes[edge.u].x + nodes[edge.v].x) / 2);
+        label.setAttribute('y', (nodes[edge.u].y + nodes[edge.v].y) / 2);
+        label.textContent = edge.w;
+        label.classList.add('edge-label');
+        label.addEventListener('click', () => selectEdge(edge, line));
+        svg.appendChild(label);
+      });
+
+      for (const key in nodes) {
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', nodes[key].x);
+        circle.setAttribute('cy', nodes[key].y);
+        circle.setAttribute('r', 18);
+        svg.appendChild(circle);
+
+        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        text.setAttribute('x', nodes[key].x);
+        text.setAttribute('y', nodes[key].y + 5);
+        text.setAttribute('text-anchor', 'middle');
+        text.classList.add('node-label');
+        text.textContent = key;
+        svg.appendChild(text);
+      }
+    }
+
+    function findPath(start, end, visited = new Set()) {
+      if (start === end) return [start];
+      visited.add(start);
+      for (const edge of edges) {
+        if (edge.owner && !visited.has(edge.v) && edge.u === start) {
+          const path = findPath(edge.v, end, visited);
+          if (path) return [start, ...path];
+        }
+        if (edge.owner && !visited.has(edge.u) && edge.v === start) {
+          const path = findPath(edge.u, end, visited);
+          if (path) return [start, ...path];
+        }
+      }
+      return null;
+    }
+
+    function selectEdge(edge, line) {
+      const uRoot = find(edge.u);
+      const vRoot = find(edge.v);
+
+      if (uRoot === vRoot) {
+        const cyclePath = findPath(edge.u, edge.v);
+        if (cyclePath) {
+          for (let i = 0; i < cyclePath.length - 1; i++) {
+            const cycEdge = edges.find(
+              e =>
+                (e.u === cyclePath[i] && e.v === cyclePath[i+1]) ||
+                (e.v === cyclePath[i] && e.u === cyclePath[i+1])
+            );
+            if (cycEdge && cycEdge.element) {
+              cycEdge.element.classList.add("cycle-edge");
+            }
+          }
+          line.classList.add("cycle-edge");
+        }
+        log(`Player ${currentPlayer} tried ${edge.u}-${edge.v} (w=${edge.w}), but it forms a cycle.`);
+      } else {
+        union(uRoot, vRoot);
+        line.classList.remove("edge"); // remove gray base
+        line.classList.add(`player-${currentPlayer}-line`);
+        edge.owner = currentPlayer;
+        scores[currentPlayer] += edge.w;
+        log(`Player ${currentPlayer} added ${edge.u}-${edge.v} (w=${edge.w}). Score: ${scores[currentPlayer]}`);
+        updateScoreboard();
+      }
+      nextTurn();
+    }
+
+    function nextTurn() {
+      if (!hasPlayableMoves()) {
+        declareWinner();
+        return;
+      }
+      currentPlayer = (currentPlayer % playerCount) + 1;
+      log(`Now it's Player ${currentPlayer}'s turn.`);
+      highlightPlayableEdges();
+    }
+
+    function hasPlayableMoves() {
+      return edges.some(edge => find(edge.u) !== find(edge.v));
+    }
+
+    function declareWinner() {
+      const min = Math.min(...Object.values(scores));
+      const winners = Object.keys(scores).filter(p => scores[p] === min);
+      if (winners.length === 1) {
+        alert(`Game Over! Winner: Player ${winners[0]} with ${min} points.`);
+      } else {
+        alert(`Game Over! It's a tie between Players ${winners.join(", ")} with ${min} points.`);
+      }
+    }
+
+    function updateScoreboard() {
+      let html = "<table><tr><th>Player</th><th>Score</th></tr>";
+      for (let i = 1; i <= playerCount; i++) {
+        html += `<tr><td class="player-${i}">Player ${i}</td><td>${scores[i]}</td></tr>`;
+      }
+      html += "</table>";
+      document.getElementById('scoreboard').innerHTML = html;
+    }
+
+    function highlightPlayableEdges() {
+      edges.forEach(edge => {
+        edge.element.classList.remove('highlight');
+      });
+      edges.forEach(edge => {
+        if (find(edge.u) !== find(edge.v)) {
+          edge.element.classList.add('highlight');
+        }
+      });
+    }
+
+    function log(msg) {
+      document.getElementById('log').innerHTML += msg + "<br>";
+      document.getElementById('log').scrollTop = document.getElementById('log').scrollHeight;
+    }
+    function logClear() {
+      document.getElementById('log').innerHTML = "";
+    }
+  </script>
+</body>
+</html>
